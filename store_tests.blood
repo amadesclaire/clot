@@ -1,0 +1,45 @@
+namespace clot
+
+test "database survives reopen and supports raw bytes and overwrite" {
+    provide { std.sim.SimDisk } {
+        provide { std.sys.SimFs } {
+            std.sys.Fs.make_dir_all("/store")?
+            let a = address("PHOTO@WORK")?
+            put("/store", a, b"\x00\xff\n")?
+            let .Some(value) = get("/store", a)? else { assert false; return }
+            assert std.bytes.eq(value, b"\x00\xff\n")
+            put("/store", a, b"")?
+            let .Some(empty) = get("/store", a)? else { assert false; return }
+            assert empty.is_empty()
+            delete("/store", a)?
+            assert get("/store", a)?.is_none()
+        }
+    }
+}
+
+test "named databases are isolated and entries sorted" {
+    provide { std.sim.SimDisk } {
+        provide { std.sys.SimFs } {
+            std.sys.Fs.make_dir_all("/store")?
+            put("/store", address("z")?, b"last")?
+            put("/store", address("a")?, b"first")?
+            put("/store", address("a@work")?, b"different")?
+            let rows = entries("/store", "default")?
+            assert rows.len() == 2
+            assert std.bytes.eq(rows[0].key, b"a")
+            assert std.bytes.eq(rows[1].key, b"z")
+            let names = databases("/store")?
+            assert names.len() == 2 && names[0] == "default" && names[1] == "work"
+            remove_db("/store", "work")?
+            assert databases("/store")?.len() == 1
+        }
+    }
+}
+
+test "foreign nonempty directories are refused" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/store/foreign")?
+        std.sys.write_text("/store/foreign/MANIFEST", "badger")?
+        assert (try { let _ = db_path("/store", "foreign")?; false } catch { Usage { .. } => true, std.sys.IoError { .. } => false })
+    }
+}

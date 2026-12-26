@@ -1,0 +1,50 @@
+namespace clot
+
+test "addresses default and named database" {
+    let a = address("HELLO")?
+    assert a.key == "hello" && a.db == "default"
+    let b = address("ÉCHO@WORK")?
+    assert b.key == "écho" && b.db == "work"
+    assert address("猫咪@笔记")?.key == "猫咪"
+}
+
+test "database names cannot escape the store" {
+    for s in ["x@..", "x@.", "x@/tmp", "x@a/b", "x@a\\b", "x@C:tmp", "x@a@b"] {
+        assert (try { let _ = address(s)?; false } catch { Usage { .. } => true })
+    }
+}
+
+test "set takes an optional value including empty" {
+    let p = parse(["set", "a", ""])?
+    assert p.command == "set" && p.args.len() == 2 && p.args[1] == ""
+    assert parse(["set", "a"])?.args.len() == 1
+}
+
+test "global store and list flags" {
+    let p = parse(["--store", "/tmp/example", "ls", "@work", "-kr", "--delimiter=\\t"])?
+    assert p.store == "/tmp/example" && p.command == "list"
+    assert p.reverse && p.keys_only && p.delimiter == "\t"
+    let q = parse(["list", "--store=/tmp/a", "-d", "::", "-b"])?
+    assert q.store == "/tmp/a" && q.delimiter == "::" && q.binary
+}
+
+test "explicit positional arguments can begin with hyphens" {
+    let p = parse(["set", "--", "-k", "-v"])?
+    assert p.args[0] == "-k" && p.args[1] == "-v" && !p.keys_only
+}
+
+test "aliases and command validation" {
+    assert parse(["rm", "x"])?.command == "delete"
+    assert parse(["ls-db"])?.command == "list-dbs"
+    assert parse(["rm-db", "@work", "-y"])?.yes
+    let cases: Vec<Vec<str>> = [["get"], ["set", "@db"], ["list", "db"], ["delete-db", "@"]]
+    for args in cases {
+        assert (try { let _ = parse(args)?; false } catch { Usage { .. } => true })
+    }
+}
+
+test "delimiter escapes" {
+    assert decode_delimiter("a\\tb\\nc\\r")? == "a\tb\nc\r"
+    assert decode_delimiter("\\\\")? == "\\"
+    assert (try { let _ = decode_delimiter("\\q")?; false } catch { Usage { .. } => true })
+}

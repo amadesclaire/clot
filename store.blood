@@ -1,0 +1,110 @@
+namespace clot
+
+pub fn store_root(explicit: str) -> str needs { std.sys.Env } fails { Usage } {
+    if !explicit.is_empty() { return explicit.clone() }
+    let configured = std.sys.Env.var("CLOT_STORE") ?? ""
+    if !configured.is_empty() { return configured }
+    if std.os.macos() {
+        let home = std.sys.home_dir() ?? ""
+        if home.is_empty() { fail Usage { message: "HOME unavailable; specify --store" } }
+        return std.path.join(home, "Library/Application Support/clot")
+    }
+    if std.os.windows() {
+        let appdata = std.sys.Env.var("LOCALAPPDATA") ?? ""
+        if !appdata.is_empty() { return std.path.join(appdata, "clot") }
+    }
+    let xdg = std.sys.Env.var("XDG_DATA_HOME") ?? ""
+    if !xdg.is_empty() { return std.path.join(xdg, "clot") }
+    let home = std.sys.home_dir() ?? ""
+    if home.is_empty() { fail Usage { message: "HOME unavailable; specify --store" } }
+    std.path.join(home, ".local/share/clot")
+}
+
+pub fn prepare_root(root: str) needs { std.sys.Fs } fails { std.sys.IoError, Usage } {
+    if !std.sys.Fs.exists(root)? {
+        let parent = std.path.parent(root) ?? "."
+        std.sys.Fs.make_dir_all(parent)?
+        // Concurrent first use is fine; both callers validate and take the same store lock.
+        std.sys.Fs.create_dir_mode(root, 448) catch {
+            e => {
+                if !std.sys.Fs.exists(root)? { fail e }
+            }
+        }
+    }
+    if !(std.sys.Fs.stat(root)?.kind is .Dir) {
+        fail Usage { message: "store is not a real directory: $root" }
+    }
+}
+
+pub fn db_path(root: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Usage } {
+    let path = std.path.join(root, name)
+    if std.sys.Fs.exists(path)? {
+        let st = std.sys.Fs.stat(path)?
+        if !(st.kind is .Dir) {
+            fail Usage { message: "database path is not a real directory: $path" }
+        }
+        // Do not accidentally mix the new storage format with Badger or another directory.
+        let current = std.path.join(path, "CURRENT")
+        if !std.sys.Fs.exists(current)? && !std.sys.Fs.list(path)?.is_empty() {
+            fail Usage { message: "not a Blood KV database: $path" }
+        }
+    }
+    path
+}
+
+priv fn open_db(root: str, name: str) -> kv.KvDb needs { std.sys.Fs } fails { std.sys.IoError, Usage, kv.Error } {
+    let path = db_path(root, name)?
+    if !std.sys.Fs.exists(path)? {
+        std.sys.Fs.create_dir_mode(path, 448)?
+    }
+    kv.KvDb.open(path)?
+}
+
+pub fn put(root: str, a: Address, value: [u8]) needs { std.sys.Fs } fails { std.sys.IoError, Usage, kv.Error } {
+    let db = open_db(root, a.db)?
+    defer db.close()?
+    db.put(std.bytes.of_str(a.key), value)?
+}
+
+pub fn get(root: str, a: Address) -> Option<Vec<u8>> needs { std.sys.Fs } fails { std.sys.IoError, Usage, kv.Error } {
+    let db = open_db(root, a.db)?
+    defer db.close()?
+    db.get(std.bytes.of_str(a.key))?
+}
+
+pub fn delete(root: str, a: Address) needs { std.sys.Fs } fails { std.sys.IoError, Usage, kv.Error } {
+    let db = open_db(root, a.db)?
+    defer db.close()?
+    db.delete(std.bytes.of_str(a.key))?
+}
+
+pub fn entries(root: str, name: str) -> Vec<kv.Entry> needs { std.sys.Fs } fails { std.sys.IoError, Usage, kv.Error } {
+    let db = open_db(root, name)?
+    defer db.close()?
+    db.scan(.None, .None)?
+}
+
+pub fn databases(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let names: Vec<str> = []
+    for e in std.sys.Fs.list(root)? {
+        if e.kind is .Dir {
+            let p = std.path.join(root, e.name)
+            if std.sys.Fs.exists(std.path.join(p, "CURRENT"))? {
+                names.push(e.name.clone())
+            }
+        }
+    }
+    names.sort()
+    names
+}
+
+pub fn remove_db(root: str, name: str) needs { std.sys.Fs } fails { std.sys.IoError, Usage, kv.Error } {
+    let path = db_path(root, name)?
+    if !std.sys.Fs.exists(std.path.join(path, "CURRENT"))? {
+        fail Usage { message: "database @$name does not exist" }
+    }
+    // Validate the engine format before removing the directory.
+    let db = kv.KvDb.open(path)?
+    db.close()?
+    std.sys.Fs.remove_tree(path)?
+}

@@ -1,0 +1,203 @@
+namespace clot
+
+@derive(Show)
+pub struct Usage {
+    pub message: str,
+}
+
+pub struct Address {
+    pub key: str,
+    pub db: str,
+}
+
+pub struct Options {
+    pub command: str = ""
+    pub store: str = ""
+    pub args: Vec<str> = []
+    pub reverse: bool = false
+    pub keys_only: bool = false
+    pub values_only: bool = false
+    pub binary: bool = false
+    pub copy: bool = false
+    pub delimiter: str = "\t"
+    pub yes: bool = false
+    pub help: bool = false
+}
+
+pub fn address(raw: str) -> Address fails { Usage } {
+    let parts = raw.split("@")
+    if parts.len() > 2 {
+        fail Usage { message: "expected KEY[@DB], with at most one @" }
+    }
+    let key = std.text.lower(parts[0])
+    let db = if parts.len() == 2 && !parts[1].is_empty() {
+        std.text.lower(parts[1])
+    } else {
+        "default"
+    }
+    if db == "." || db == ".." || db.starts_with(".") || db.contains("/") || db.contains("\\") || db.contains(":") {
+        fail Usage { message: "invalid database name" }
+    }
+    Address { key, db }
+}
+
+pub fn decode_delimiter(s: str) -> str fails { Usage } {
+    let parts = s.split("\\")
+    let out = parts[0].clone()
+    let i: u64 = 1
+    while i < parts.len() {
+        let p = parts[i]
+        if p.is_empty() {
+            if i + 1 >= parts.len() {
+                fail Usage { message: "incomplete delimiter escape" }
+            }
+            out.push("\\")
+            i += 1
+            out.push(parts[i])
+        } else {
+            match p.byte(0) {
+                116 => out.push("\t")
+                110 => out.push("\n")
+                114 => out.push("\r")
+                _ => fail Usage { message: "unsupported delimiter escape (use \\t, \\n, \\r or \\\\)" }
+            }
+            out.push(p[1..p.len()])
+        }
+        i += 1
+    }
+    out
+}
+
+pub fn parse(args: Vec<str>) -> Options fails { Usage } {
+    let opts = Options {}
+    let i: u64 = 0
+    let literal = false
+    while i < args.len() {
+        let a = args[i]
+        if !literal && a == "--" {
+            literal = true
+        } else if !literal && (a == "--store" || a == "-d" || a == "--delimiter") {
+            i += 1
+            if i >= args.len() {
+                fail Usage { message: "missing argument for $a" }
+            }
+            if a == "--store" {
+                opts.store = args[i].clone()
+            } else {
+                if opts.command != "list" { fail Usage { message: "delimiter is only valid for list" } }
+                opts.delimiter = decode_delimiter(args[i])?.clone()
+            }
+        } else if !literal && a.starts_with("--store=") {
+            opts.store = a[8..a.len()].clone()
+        } else if !literal && a.starts_with("--delimiter=") {
+            if opts.command != "list" { fail Usage { message: "delimiter is only valid for list" } }
+            opts.delimiter = decode_delimiter(a[12..a.len()].clone())?
+        } else if !literal && (a == "--help" || a == "-h") {
+            opts.help = true
+        } else if !literal && a.starts_with("-") && a != "-" {
+            match a {
+                "--reverse" => opts.reverse = true
+                "--keys-only" => opts.keys_only = true
+                "--values-only" => opts.values_only = true
+                "--show-binary" => opts.binary = true
+                "--copy" => opts.copy = true
+                "--yes" => opts.yes = true
+                "--version" => opts.command = "version"
+                _ => {
+                    if a.starts_with("--") { fail Usage { message: "unknown option: $a" } }
+                    for j in 1u64..a.len() {
+                        match a.byte(j) {
+                            114 => opts.reverse = true
+                            107 => opts.keys_only = true
+                            118 => opts.values_only = true
+                            98 => opts.binary = true
+                            99 => opts.copy = true
+                            121 => opts.yes = true
+                            _ => fail Usage { message: "unknown option: $a" }
+                        }
+                    }
+                }
+            }
+        } else if opts.command.is_empty() {
+            opts.command = match a {
+                "ls" => "list"
+                "del" | "rm" => "delete"
+                "ls-db" => "list-dbs"
+                "del-db" | "rm-db" => "delete-db"
+                _ => a.clone()
+            }
+        } else {
+            opts.args.push(a.clone())
+        }
+        i += 1
+    }
+    if opts.help || opts.command.is_empty() || opts.command == "help" {
+        opts.command = "help"
+        return opts
+    }
+    if (opts.reverse || opts.keys_only || opts.values_only) && opts.command != "list" {
+        fail Usage { message: "list options require list" }
+    }
+    if opts.binary && opts.command != "list" && opts.command != "get" {
+        fail Usage { message: "--show-binary requires get or list" }
+    }
+    if opts.copy && opts.command != "get" {
+        fail Usage { message: "--copy requires get" }
+    }
+    if opts.yes && opts.command != "delete-db" {
+        fail Usage { message: "--yes requires delete-db" }
+    }
+    let n = opts.args.len()
+    let valid = match opts.command {
+        "set" => n == 1 || n == 2
+        "get" | "delete" | "delete-db" => n == 1
+        "list" => n <= 1
+        "list-dbs" | "version" => n == 0
+        _ => fail Usage { message: "unknown command: ${opts.command}" }
+    }
+    if !valid { fail Usage { message: "incorrect number of arguments for ${opts.command}" } }
+    if opts.command == "set" || opts.command == "get" || opts.command == "delete" {
+        if address(opts.args[0])?.key.is_empty() {
+            fail Usage { message: "key cannot be empty" }
+        }
+    }
+    if opts.command == "delete-db" && !opts.args[0].starts_with("@") {
+        fail Usage { message: "use delete-db @DB" }
+    }
+    if opts.command == "delete-db" && opts.args[0] == "@" {
+        fail Usage { message: "use an explicit database name, e.g. @default" }
+    }
+    if opts.command == "list" && n == 1 && !opts.args[0].starts_with("@") {
+        fail Usage { message: "use list @DB" }
+    }
+    opts
+}
+
+pub fn help() -> str {
+    """
+    clot — a personal key-value store
+    
+    Usage: clot [--store DIR] COMMAND
+    
+      set KEY[@DB] [VALUE]    Store a value (stdin if omitted)
+      get KEY[@DB]            Retrieve a value
+      delete KEY[@DB]         Delete a key (del, rm)
+      list [@DB]              List entries (ls)
+      list-dbs                List databases (ls-db)
+      delete-db @DB           Delete a database (del-db, rm-db)
+    
+    Options:
+      --store DIR             Override CLOT_STORE and the default directory
+      -k, --keys-only          List only keys
+      -v, --values-only        List only values
+      -r, --reverse            Reverse lexicographic order
+      -d, --delimiter TEXT     Change the list separator (default: tab)
+      -b, --show-binary        Show binary values even on a terminal
+      -c, --copy               Also copy get output to the clipboard
+      -y, --yes                Skip delete-db confirmation
+      -h, --help               Show this help
+      --version                Print version
+    
+    Use -- before a key or value beginning with a hyphen.
+    """
+}

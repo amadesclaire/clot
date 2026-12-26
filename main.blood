@@ -1,0 +1,122 @@
+namespace clot
+
+priv fn printable(bytes: [u8], binary: bool, tty: bool) -> bool {
+    if binary || !tty { return true }
+    try {
+        std.bytes.validate_utf8(bytes)?
+        true
+    } catch {
+        std.Malformed {} => false
+    }
+}
+
+priv fn write_value(bytes: [u8], binary: bool, tty: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if printable(bytes, binary, tty) {
+        std.sys.Stdio.write_out(bytes)?
+    } else {
+        std.sys.Stdio.write_out("(omitted binary data)")?
+    }
+}
+
+priv fn write_entry(entry: kv.Entry, opts: Options, tty: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if !opts.values_only || opts.keys_only {
+        write_value(entry.key, opts.binary, tty)?
+    }
+    if !opts.keys_only && !opts.values_only {
+        std.sys.Stdio.write_out(opts.delimiter)?
+    }
+    if !opts.keys_only {
+        write_value(entry.value, opts.binary, tty)?
+    }
+    std.sys.Stdio.write_out("\n")?
+}
+
+priv fn confirm(name: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_err_bytes("Delete database @$name and all its contents? (y/n) ")?
+    let answer = std.bytes.Bytes.new()
+    while answer.len() < 16 {
+        if std.sys.Stdio.read_in_max(mut answer, 1)? == 0 { break }
+        if answer.view_of()[answer.len() - 1] == 10 { break }
+    }
+    std.bytes.eq(answer.view_of(), b"y\n") || std.bytes.eq(answer.view_of(), b"y\r\n") || std.bytes.eq(answer.view_of(), b"y")
+}
+
+priv fn run(opts: Options) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Usage, kv.Error, std.sys.IoError } {
+    if opts.command == "help" {
+        std.sys.Stdio.write_out(help())?
+        return 0
+    }
+    if opts.command == "version" {
+        std.sys.Stdio.write_out("clot 0.1.0\n")?
+        return 0
+    }
+    let root = store_root(opts.store)?
+    prepare_root(root)?
+    // Serialize operations, including database deletion, across our CLI processes.
+    let lock = std.sys.Fs.lock_path(std.path.join(root, "store"))?
+    defer std.sys.Fs.Lock.release(move lock)
+    let tty = std.sys.Stdio.is_tty(1)
+    match opts.command {
+        "set" => {
+            let a = address(opts.args[0])?
+            if opts.args.len() == 2 {
+                put(root, a, std.bytes.of_str(opts.args[1]))?
+            } else {
+                let bytes = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+                put(root, a, bytes.view_of())?
+            }
+        }
+        "get" => {
+            let a = address(opts.args[0])?
+            let .Some(value) = get(root, a)? else {
+                std.sys.Stdio.eprintln("clot: key not found: ${a.key}")
+                return 1
+            }
+            write_value(value, opts.binary, tty)?
+            if tty { std.sys.Stdio.write_out("\n")? }
+            if opts.copy { copy_value(value)? }
+        }
+        "delete" => delete(root, address(opts.args[0])?)?
+        "list" => {
+            let a = address(if opts.args.is_empty() { "" } else { opts.args[0] })?
+            let rows = entries(root, a.db)?
+            for i in 0u64..rows.len() {
+                let j = if opts.reverse { rows.len() - 1 - i } else { i }
+                write_entry(rows[j], opts, tty)?
+            }
+        }
+        "list-dbs" => {
+            for n in databases(root)? {
+                std.sys.Stdio.write_out("@$n\n")?
+            }
+        }
+        "delete-db" => {
+            let a = address(opts.args[0])?
+            if opts.yes || confirm(a.db)? {
+                remove_db(root, a.db)?
+                std.sys.Stdio.eprintln("Deleted @${a.db}")
+            }
+        }
+        _ => fail Usage { message: "unknown command" }
+    }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process } {
+    try {
+        run(parse(std.os.args())?)?
+    } catch {
+        Usage { message } => {
+            std.sys.Stdio.eprintln("clot: $message")
+            2
+        }
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("clot: $path: ${kind.message()}")
+            1
+        }
+        e => {
+            std.sys.Stdio.eprintln("clot: $e")
+            1
+        }
+    }
+}

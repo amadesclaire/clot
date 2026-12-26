@@ -1,0 +1,54 @@
+namespace clot
+
+priv fn clipboard_command() -> std.sys.Command needs { std.sys.Env, std.sys.Fs } fails { Usage } {
+    if std.os.macos() {
+        if std.sys.which("pbcopy", .BinaryOnly) is .Some(path) {
+            return std.sys.command(path)
+        }
+    } else if std.os.windows() {
+        if std.sys.which("clip.exe", .BinaryOnly) is .Some(path) {
+            return std.sys.command(path)
+        }
+    } else {
+        if !(std.sys.Env.var("WAYLAND_DISPLAY") ?? "").is_empty() {
+            if std.sys.which("wl-copy", .BinaryOnly) is .Some(path) {
+                return std.sys.command(path)
+            }
+        }
+        if std.sys.which("xclip", .BinaryOnly) is .Some(path) {
+            let cmd = std.sys.command(path)
+            std.sys.arg(mut cmd, "-selection")
+            std.sys.arg(mut cmd, "clipboard")
+            return cmd
+        }
+        if std.sys.which("xsel", .BinaryOnly) is .Some(path) {
+            let cmd = std.sys.command(path)
+            std.sys.arg(mut cmd, "--clipboard")
+            std.sys.arg(mut cmd, "--input")
+            return cmd
+        }
+    }
+    fail Usage { message: "no clipboard utility found (pbcopy, clip.exe, wl-copy, xclip or xsel)" }
+}
+
+pub fn copy_value(value: [u8]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Usage, std.sys.IoError } {
+    let cmd = clipboard_command()?
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Pipe
+        stdout: .Null
+        stderr: .Inherit
+        own_group: false
+        reset_sigpipe: false
+    })?
+    child.write_all(value) catch {
+        e => {
+            std.sys.IoChild.abort(move child)
+            fail e
+        }
+    }
+    child.close_stdin()
+    let status = child.close_exit()?
+    if !(status is .Code { code: 0 }) {
+        fail Usage { message: "clipboard utility failed" }
+    }
+}
