@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>clot — CLI documentation</title>
+<meta name="theme-color" content="#090909">
+<style>
+:root{color-scheme:dark;--red:#ff393e;--ink:#efede8;--dim:#aaa7a5;--line:#302e2e;--mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:32px}body{margin:0;background:#090909;color:var(--ink);font:15px/1.65 var(--mono)}
+a{color:inherit;text-underline-offset:4px}button{font:inherit;color:inherit;cursor:pointer;background:none;border:none}a:hover,button:hover,aside a.current{color:var(--red)}:focus-visible{outline:2px solid #ff8989;outline-offset:4px}
+.wrap{width:min(1100px,90%);margin:auto}
+header,footer{border-bottom:1px solid var(--line)}nav,nav a,.actions,.bar,footer .wrap,.copy,.brand{display:flex;align-items:center}
+nav{height:76px;gap:34px;font-size:14px}nav a,.actions a,aside a{text-decoration:none}nav a{gap:9px}nav a:not(.brand){color:#c6c3c0}nav a:hover{color:var(--red)}.brand{margin-right:auto;font-size:24px;font-weight:bold;letter-spacing:-1px}.brand small{font-size:13px;font-weight:400;letter-spacing:0;color:var(--dim)}.brand small:before{content:"/";margin:0 12px 0 5px;color:#615c5c}
+.hero{position:relative;display:flex;align-items:center;min-height:490px;padding:60px 0}
+.art{position:absolute;right:-3%;width:56%;pointer-events:none}
+canvas{display:block;width:100%;height:auto}
+.intro{position:relative;width:53%}h1{margin:0;width:min(410px,90%);line-height:0}h1 svg{width:100%}
+.intro p{font-size:clamp(16px,1.55vw,20px);line-height:1.55;letter-spacing:-.55px;margin:28px 0 30px;color:#d2ceca}
+.actions{gap:14px}.actions a{height:46px;padding:0 19px;border:1px solid #494545;display:flex;align-items:center;gap:20px;font-weight:bold;font-size:14px;border-radius:4px}.actions a:first-child{background:var(--red);color:#090909;border-color:transparent}.actions a:first-child:hover{background:#ff6266}.actions span{font-size:19px}
+.panel,pre{background:#101010;border:1px solid var(--line);border-radius:6px}.panel{position:relative}.bar{border-bottom:1px solid var(--line);padding:0 22px;gap:28px;color:var(--dim);font-size:14px}.bar button{padding:14px 0}.bar button[aria-pressed=true]{color:var(--ink);box-shadow:0 2px var(--red)}.bar>span{color:var(--red);font-size:19px;font-weight:bold}
+.copy{font-size:12px;gap:8px;color:var(--dim);margin-left:auto}.copy:before{content:"";width:9px;height:11px;border:1px solid currentColor;box-shadow:-3px -3px #101010,-4px -4px currentColor}
+pre{font:14px/1.85 var(--mono);padding:20px 22px;margin:18px 0;overflow:auto;tab-size:4}.panel pre{border:none;margin:0;font-size:16px;padding:22px 28px;min-height:164px;white-space:pre-wrap;overflow-wrap:anywhere}.prompt,b,article a,code{color:var(--red)}.value{color:#ffa49a}.output{color:#aaa6a3}.cursor{display:inline-block;background:var(--red);width:.6em;height:1.1em;vertical-align:-.17em;animation:blink 1.3s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+.manual{display:grid;grid-template-columns:23% minmax(0,1fr);gap:5%;margin:84px 0 60px;border-top:1px solid var(--line);padding-top:48px}aside{position:sticky;top:36px;align-self:start}aside a{display:block;padding:6px 0;color:var(--dim);font-size:14px}aside a.current:before{content:"› ";position:absolute;transform:translateX(-16px)}
+.label,h2 small{font:12px var(--mono);letter-spacing:1.5px;color:var(--red)}.label{display:block;margin:9px 0 18px}
+article section+section{border-top:1px solid var(--line);margin-top:48px;padding-top:40px}h2{font-size:30px;letter-spacing:-1.5px;line-height:1.25;margin:0 0 24px}h2 small{margin-right:14px;vertical-align:middle}h3{font-size:18px;margin:28px 0 6px}article p,dd{color:#c3bfbd}code{font-family:inherit;font-size:.96em;color:#ff8080}.snippet{position:relative}.snippet pre{padding-right:84px;white-space:pre-wrap;overflow-wrap:anywhere}.snippet button{position:absolute;top:12px;right:10px;background:#101010;padding:7px}
+dl{margin:18px 0}dt{border-top:1px dashed var(--line);padding-top:15px;color:#ff8080}dd{margin:4px 0 16px}footer{border-top:1px solid var(--line)}footer .wrap{justify-content:space-between;height:88px;font-size:13px;color:var(--dim)}
+@media(max-width:850px){nav{gap:18px}.hero{min-height:400px}.actions a{padding:0 12px;gap:10px}.bar{gap:18px}.manual{grid-template-columns:25% minmax(0,1fr)}}
+@media(max-width:700px){nav{height:60px;font-size:13px}nav a:nth-child(2),nav a:nth-child(3),aside,.bar>span{display:none}.hero{min-height:0;padding:34px 0 30px;display:block}.intro{width:100%}h1{width:57%}.art{right:-4%;width:49%;top:6px}.intro p{margin:32px 0 20px;font-size:15px}.actions a{font-size:13px;height:42px}.bar{font-size:12px;gap:14px;padding:0 12px}.bar .copy{font-size:0;gap:0}.panel pre,pre{font-size:13px;padding:16px}.panel pre{min-height:130px}.manual{display:block;margin:40px 0;padding-top:32px}h2{font-size:24px}body{font-size:14px}.snippet pre{padding-right:50px}.snippet button{font-size:0;gap:0}.snippet button.done{font-size:11px}.bar .copy.done:before{content:"✓";font-size:14px;border:0;box-shadow:none;line-height:1}footer .wrap{font-size:11px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cursor{animation:none}}
+</style>
+</head>
+<body id="top">
+<header><nav class="wrap" aria-label="Main">
+<a class="brand" href="#top"><svg width="23" height="28" viewBox="0 0 11 14" aria-hidden="true"><path fill="#ff393e" d="M5 0h1v2h1v2h1v1h1v2h1v1h1v4h-1v1H8v1H3v-1H1v-1H0V8h1V7h1V5h1V4h1V2h1Z"/><path fill="#090909" d="M2 9h1v2h2v1H3v-1H2Z"/></svg>clot<small>docs</small></a>
+<a href="#commands">Commands</a><a href="#ssh">SSH remotes</a><a href="https://github.com/amadesclaire/clot">GitHub ↗</a>
+</nav></header>
+<main class="wrap">
+<div class="hero">
+<div class="art" aria-hidden="true"><canvas width="1200" height="900"></canvas></div>
+<div class="intro">
+<h1 aria-label="clot"><svg viewBox="0 0 36 12" role="img" aria-label="clot" fill="currentColor">
+<path d="M1 4h1V3h5v1h1v2H5V5H3v5h2V9h3v2H7v1H1v-1H0V5h1Z M9 0h4v10h1v2h-3v-1h-1V2H9Z M16 4h1V3h5v1h1v1h1v5h-1v1h-1v1h-5v-1h-1v-1h-1V5h1Z M18 5v5h3V5Z M26 1h3v2h2v2h-2v5h2v2h-4v-1h-1V5h-1V3h1Z" fill-rule="evenodd"/>
+<path fill="#ff393e" d="M33 9h3v3h-3Z"/></svg></h1>
+<p>A key-value store for your terminal.<br>Keep it local or take it over SSH.</p>
+<div class="actions"><a href="#install">Get started <span>↓</span></a><a href="#commands">Commands <span>→</span></a></div>
+</div></div>
+<div class="panel" aria-label="Command examples">
+<div class="bar"><span aria-hidden="true">›_</span><button aria-pressed="true">Local</button><button aria-pressed="false">Databases</button><button aria-pressed="false">SSH</button><button aria-pressed="false">Files</button><button class="copy" aria-label="Copy commands">Copy</button></div>
+<pre id="demo" aria-live="polite">$ clot --local set greeting "hello"
+$ clot --local get greeting
+hello</pre>
+</div>
+<div class="manual"><aside><span class="label">ON THIS PAGE</span>
+<a href="#install">Get started</a><a href="#commands">Commands</a><a href="#databases">Databases</a><a href="#ssh">SSH remotes</a><a href="#flags">Flags</a><a href="#storage">Storage</a></aside>
+<article>
+<section id="install"><h2><small>01</small>Get started</h2>
+<p>Clot is a small, Skate-compatible CLI written in <a href="https://blood-lang.org/">Blood</a>. Build it with Blood 0.0.23 and Clang 16 or newer. Use the matching compiler version so the first-party <code>kv</code> dependency matches the lockfile.</p>
+<pre>git clone https://github.com/amadesclaire/clot.git
+cd clot
+blood pkg fetch
+blood build -o ./clot
+mkdir -p ~/.local/bin
+install -m 755 ./clot ~/.local/bin/clot</pre>
+<p>Make sure <code>~/.local/bin</code> is on your PATH. Try a local write and read, even if you’ve already selected a remote.</p>
+<pre>clot --local set status "in orbit"
+clot --local get status</pre>
+</section>
+<section id="commands"><h2><small>02</small>Commands</h2>
+<p>Use <code>clot remote list</code> to check the saved default. The examples below use the selected store. Keys and database names are case-insensitive.</p>
+<dl>
+<dt>set KEY[@DB] [VALUE]</dt><dd>Write or replace a value. Omit the value to read stdin. Use <code>""</code> for an empty value.</dd>
+<dt>get KEY[@DB]</dt><dd>Print a value. A missing key exits with status 1. Add <code>-c</code> to copy it to your computer’s clipboard.</dd>
+<dt>list [@DB]</dt><dd>Show entries in key order, separated by a tab. Alias <code>ls</code>.</dd>
+<dt>delete KEY[@DB]</dt><dd>Remove a key. Aliases <code>del</code> and <code>rm</code>.</dd>
+<dt>list-dbs</dt><dd>Show database names. Alias <code>ls-db</code>.</dd>
+<dt>delete-db @DB</dt><dd>Confirm before removing the entire database. Aliases <code>del-db</code> and <code>rm-db</code>.</dd>
+</dl>
+<h3>Pipe raw bytes</h3>
+<p>Redirected output preserves every byte, including trailing newlines. On a terminal, <code>get</code> adds a newline and hides invalid UTF-8 by default.</p>
+<pre>clot set avatar &lt; photo.jpg
+clot get avatar &gt; restored.jpg</pre>
+<p>Use <code>--</code> before a key or value that starts with a dash.</p>
+<pre>clot set -- -mode --verbose</pre>
+</section>
+<section id="databases"><h2><small>03</small>Databases</h2>
+<p>Plain keys live in <code>@default</code>. Append <code>@name</code> to group entries. Each address accepts one <code>@</code>.</p>
+<pre>clot set branch@work main
+clot set branch@home experiment
+clot get branch@work
+clot list @home -k
+clot list-dbs</pre>
+<p>To remove one group, run <code>clot delete-db @home</code> and answer the prompt. Check your selected store first.</p>
+</section>
+<section id="ssh"><h2><small>04</small>SSH remotes</h2>
+<p>Install the SSH-enabled build on both computers. Build for the server’s own OS and architecture. The client runs one command per SSH session, so the server only needs SSH, a POSIX-compatible shell and <code>clot</code> on PATH or in <code>~/.local/bin</code>.</p>
+<h3>Connect once</h3>
+<p>Replace <code>alex@my-server</code> with your login. For a custom port or identity file, use a host alias from <code>~/.ssh/config</code>. Keep shell startup messages off stdout so file transfers stay byte-exact.</p>
+<pre>ssh alex@my-server 'PATH="$PATH:$HOME/.local/bin" clot --local --version'
+clot remote add vps ssh://alex@my-server
+clot --remote vps list-dbs</pre>
+<h3>Choose your default</h3>
+<pre>clot remote use vps
+clot remote list
+clot set greeting "hello from here"
+clot get greeting
+clot --local list</pre>
+<p>The asterisk marks the saved default. Switch back with <code>clot remote use local</code>. Explicit <code>--local</code> or <code>--remote NAME</code> wins over <code>CLOT_REMOTE</code>, which wins over the saved default. A failed connection never falls back to local storage.</p>
+<p>Switching stores leaves existing data in place. Clipboard access and deletion prompts stay on the client. The server uses its own storage settings. If a write loses its connection, check the remote value before retrying.</p>
+</section>
+<section id="flags"><h2><small>05</small>Flags</h2>
+<dl><dt>--local · --remote NAME</dt><dd>Choose a store for one command.</dd>
+<dt>--store DIR</dt><dd>Override the local directory. Add <code>--local</code> when a remote is selected.</dd>
+<dt>-k, --keys-only · -v, --values-only</dt><dd>Print just keys or just values with <code>list</code>.</dd>
+<dt>-r, --reverse</dt><dd>Reverse list order. Combine short flags with <code>clot ls -kr</code>.</dd>
+<dt>-d, --delimiter TEXT</dt><dd>Change the list separator. Supports <code>\t</code>, <code>\n</code>, <code>\r</code> and <code>\\</code>.</dd>
+<dt>-b, --show-binary</dt><dd>Allow raw binary output on a terminal for get or list.</dd>
+<dt>-c, --copy</dt><dd>Also copy a retrieved value. For binary data, prefer redirection.</dd>
+<dt>-y, --yes</dt><dd>Skip database deletion confirmation.</dd>
+<dt>-h, --help · --version</dt><dd>Print usage or the installed version.</dd></dl>
+</section>
+<section id="storage"><h2><small>06</small>Storage</h2>
+<p>The local directory comes from <code>--store</code>, then <code>CLOT_STORE</code>, then your platform default.</p>
+<dl><dt>macOS</dt><dd>~/Library/Application Support/clot</dd><dt>Linux</dt><dd>$XDG_DATA_HOME/clot or ~/.local/share/clot</dd><dt>Windows</dt><dd>%LOCALAPPDATA%/clot when available</dd></dl>
+<p>Remote settings live in <code>$XDG_CONFIG_HOME/clot</code>, normally <code>~/.config/clot</code>.</p>
+<p><b>Keep Skate data separate.</b> Clot uses Blood’s kv engine. Skate’s BadgerDB files are incompatible. Never point clot at that directory. Stored values are unencrypted, so keep sensitive secrets elsewhere.</p>
+</section></article></div></main>
+<footer><div class="wrap"><span>clot v0.1.0 · MIT</span><a href="#top">Back to top ↑</a></div></footer>
+<script>
+const examples=[
+ ['clot --local set greeting "hello"','clot --local get greeting','hello'],
+ ['clot set branch@work main','clot list @work','branch\tmain'],
+ ['clot remote add vps ssh://alex@my-server','clot --remote vps set ping pong','clot --remote vps get ping','pong'],
+ ['clot set avatar < photo.jpg','clot get avatar > restored.jpg']
+];
+const demo=document.querySelector('#demo'),tabs=[...document.querySelectorAll('[aria-pressed]')];
+let commands;
+function show(i){
+ tabs.forEach((t,j)=>t.setAttribute('aria-pressed',i===j));
+ const lines=examples[i];
+ commands=lines.filter(s=>s.startsWith('clot ')).join('\n');
+ demo.replaceChildren();
+ function add(cls,s){const el=document.createElement('span');el.className=cls;el.textContent=s;demo.append(el)}
+ for(const s of lines){
+  if(s.startsWith('clot ')){
+   add('prompt','$ ');
+   for(const part of s.split(/("[^"]*")/))add(part.startsWith('"')?'value':'',part)
+  }else add('output',s);
+  demo.append('\n')
+ }
+ add('prompt','$ ');add('cursor','')
+}
+tabs.forEach((t,i)=>t.onclick=()=>show(i));show(0);
+function copier(button,read){
+ let timeout;
+ button.onclick=async()=>{
+  try{await navigator.clipboard.writeText(read())}
+  catch{
+   const area=document.createElement('textarea');area.value=read();area.style.position='fixed';area.style.top='0';document.body.append(area);area.select();
+   const ok=document.execCommand('copy');area.remove();button.focus();
+   if(!ok){window.prompt('Copy these commands',read());return}
+  }
+  button.textContent='Copied';button.classList.add('done');clearTimeout(timeout);
+  timeout=setTimeout(()=>{button.textContent='Copy';button.classList.remove('done')},1600)
+ }
+}
+copier(document.querySelector('.bar .copy'),()=>commands);
+document.querySelectorAll('article pre').forEach(pre=>{
+ const wrap=document.createElement('div'),btn=document.createElement('button');
+ wrap.className='snippet';btn.className='copy';btn.textContent='Copy';btn.setAttribute('aria-label','Copy commands');
+ pre.replaceWith(wrap);wrap.append(pre,btn);copier(btn,()=>pre.textContent)
+});
+const links=[...document.querySelectorAll('aside a')];
+function track(){
+ const active=links.filter(l=>document.querySelector(l.hash).getBoundingClientRect().top<100).pop()||links[0];
+ links.forEach(l=>l.classList.toggle('current',l===active))
+}
+addEventListener('scroll',track,{passive:true});track();
+
+// Project a biconcave surface, then screen the lighting into a field of dots.
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+let seed=316;
+function random(){seed=seed*16807%2147483647;return seed/2147483647}
+const tau=Math.PI*2;
+const glow=ctx.createRadialGradient(600,450,30,600,450,490);
+glow.addColorStop(0,'#53000788');glow.addColorStop(1,'#39000200');ctx.fillStyle=glow;ctx.fillRect(0,0,1200,900);
+for(let i=0;i<3800;i++){
+ const a=random()*tau,r=Math.sqrt(random());
+ ctx.fillStyle='rgba(255,40,48,'+random()*(1-r)*1.2+')';
+ ctx.fillRect(600+585*r*Math.cos(a),450+440*r*Math.sin(a),3,3)
+}
+for(const [x,y] of [[154,279],[989,170],[1071,603],[337,732],[604,94],[94,570]]){
+ ctx.fillStyle='#ff454a';ctx.fillRect(x-10,y-1,22,2);ctx.fillRect(x-1,y-10,2,22)
+}
+function cell(cx,cy,R,angle,tilt,step){
+ const c=Math.cos(angle),s=Math.sin(angle),ct=Math.cos(tilt),st=Math.sin(tilt);
+ const n=Math.ceil(R*2/step)+4,z=new Float32Array(n*n).fill(-2),light=new Float32Array(n*n);
+ function height(t){let r=Math.sin(t);return Math.cos(t)*(.078+1.32*r*r-.8*r**4)}
+ for(let j=0;j<=n*2;j++){
+  const t=Math.PI*j/(2*n),r=Math.sin(t),h=height(t),dr=Math.cos(t),dh=(height(t+.001)-height(t-.001))*500,len=Math.hypot(dr,dh);
+  const count=Math.ceil(6*n*r)+1;
+  for(let k=0;k<count;k++){
+   const a=tau*k/count,u=Math.cos(a),v=Math.sin(a),x=r*u,y=r*v*ct-h*st,d=r*v*st+h*ct;
+   const ix=Math.round(n/2+(x*c-y*s)*R/step),iy=Math.round(n/2+(x*s+y*c)*R/step),idx=iy*n+ix;
+   if(d<=z[idx])continue;
+   z[idx]=d;
+   const nx=-dh*u/len,ny=(-dh*v*ct-dr*st)/len,nz=(-dh*v*st+dr*ct)/len;
+   const l=-.42*(nx*c-ny*s)-.72*(nx*s+ny*c)+.52*nz;
+   light[idx]=.12+.82*Math.max(0,l)+.46*(1-Math.abs(nz))**3+.13*d;
+  }
+ }
+ for(let i=0;i<z.length;i++){
+  if(z[i]<-1)continue;
+  const x=cx+(i%n-n/2)*step,y=cy+(Math.floor(i/n)-n/2)*step;
+  const b=Math.min(1,light[i]+(random()-.5)*.32);
+  ctx.fillStyle='#150608';ctx.fillRect(x,y,step,step);
+  if(b<.04)continue;
+  ctx.fillStyle='rgb('+Math.floor(118+137*Math.min(1,b*2.4))+','+Math.floor(8+60*b**3)+','+Math.floor(15+55*b**3)+')';
+  const w=step*(.2+.84*Math.sqrt(b));
+  ctx.fillRect(x+random()*2.3,y+random()*2.3,w,w)
+ }
+}
+cell(225,176,93,.51,1.12,4);
+cell(958,725,124,.53,-.95,4);
+cell(593,443,358,-.48,-.79,5);
+</script>
+</body></html>

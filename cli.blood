@@ -12,6 +12,9 @@ pub struct Address {
 
 pub struct Options {
     pub command: str = ""
+    pub remote: str = ""
+    pub local: bool = false
+    pub list_tty: bool = false
     pub store: str = ""
     pub args: Vec<str> = []
     pub reverse: bool = false
@@ -76,6 +79,15 @@ pub fn parse(args: Vec<str>) -> Options fails { Usage } {
         let a = args[i]
         if !literal && a == "--" {
             literal = true
+        } else if !literal && (a == "--remote" || a.starts_with("--remote=")) {
+            if a == "--remote" {
+                i += 1
+                if i >= args.len() { fail Usage { message: "missing remote name" } }
+                opts.remote = args[i].clone()
+            } else {
+                opts.remote = a[9..a.len()].clone()
+            }
+            if opts.remote.is_empty() { fail Usage { message: "empty remote name" } }
         } else if !literal && (a == "--store" || a == "-d" || a == "--delimiter") {
             i += 1
             if i >= args.len() {
@@ -96,6 +108,8 @@ pub fn parse(args: Vec<str>) -> Options fails { Usage } {
             opts.help = true
         } else if !literal && a.starts_with("-") && a != "-" {
             match a {
+                "--local" => opts.local = true
+                "--ssh-list-tty" => opts.list_tty = true
                 "--reverse" => opts.reverse = true
                 "--keys-only" => opts.keys_only = true
                 "--values-only" => opts.values_only = true
@@ -147,8 +161,12 @@ pub fn parse(args: Vec<str>) -> Options fails { Usage } {
     if opts.yes && opts.command != "delete-db" {
         fail Usage { message: "--yes requires delete-db" }
     }
+    if opts.local && !opts.remote.is_empty() {
+        fail Usage { message: "choose either --local or --remote" }
+    }
     let n = opts.args.len()
     let valid = match opts.command {
+        "remote" => n > 0 && opts.remote.is_empty() && !opts.local && opts.store.is_empty()
         "set" => n == 1 || n == 2
         "get" | "delete" | "delete-db" => n == 1
         "list" => n <= 1
@@ -177,7 +195,7 @@ pub fn help() -> str {
     """
     clot — a personal key-value store
     
-    Usage: clot [--store DIR] COMMAND
+    Usage: clot [--local | --remote NAME] [--store DIR] COMMAND
     
       set KEY[@DB] [VALUE]    Store a value (stdin if omitted)
       get KEY[@DB]            Retrieve a value
@@ -186,7 +204,13 @@ pub fn help() -> str {
       list-dbs                List databases (ls-db)
       delete-db @DB           Delete a database (del-db, rm-db)
     
+      remote add NAME ssh://[USER@]HOST
+      remote use NAME          Choose a default (use local to reset)
+      remote list              Show configured SSH targets (* = default)
+
     Options:
+      --remote NAME           Override CLOT_REMOTE and the saved default
+      --local                 Force local storage
       --store DIR             Override CLOT_STORE and the default directory
       -k, --keys-only          List only keys
       -v, --values-only        List only values

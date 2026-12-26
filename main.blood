@@ -18,6 +18,12 @@ priv fn write_value(bytes: [u8], binary: bool, tty: bool) needs { std.sys.Stdio 
     }
 }
 
+pub fn output_get(value: [u8], opts: Options, tty: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Usage, std.sys.IoError } {
+    write_value(value, opts.binary, tty)?
+    if tty { std.sys.Stdio.write_out("\n")? }
+    if opts.copy { copy_value(value)? }
+}
+
 priv fn write_entry(entry: kv.Entry, opts: Options, tty: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if !opts.values_only || opts.keys_only {
         write_value(entry.key, opts.binary, tty)?
@@ -31,7 +37,7 @@ priv fn write_entry(entry: kv.Entry, opts: Options, tty: bool) needs { std.sys.S
     std.sys.Stdio.write_out("\n")?
 }
 
-priv fn confirm(name: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn confirm(name: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_err_bytes("Delete database @$name and all its contents? (y/n) ")?
     let answer = std.bytes.Bytes.new()
     while answer.len() < 16 {
@@ -49,6 +55,14 @@ priv fn run(opts: Options) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio,
     if opts.command == "version" {
         std.sys.Stdio.write_out("clot 0.1.0\n")?
         return 0
+    }
+    if opts.command == "remote" { return manage_remote(opts.args)? }
+    if !opts.local {
+        let target = selected_remote(opts.remote)?
+        if !target.is_empty() {
+            if !opts.store.is_empty() { fail Usage { message: "--store requires local mode (use --local)" } }
+            return run_ssh(opts, target)?
+        }
     }
     let root = store_root(opts.store)?
     prepare_root(root)?
@@ -72,9 +86,7 @@ priv fn run(opts: Options) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio,
                 std.sys.Stdio.eprintln("clot: key not found: ${a.key}")
                 return 1
             }
-            write_value(value, opts.binary, tty)?
-            if tty { std.sys.Stdio.write_out("\n")? }
-            if opts.copy { copy_value(value)? }
+            output_get(value, opts, tty)?
         }
         "delete" => delete(root, address(opts.args[0])?)?
         "list" => {
@@ -82,7 +94,7 @@ priv fn run(opts: Options) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio,
             let rows = entries(root, a.db)?
             for i in 0u64..rows.len() {
                 let j = if opts.reverse { rows.len() - 1 - i } else { i }
-                write_entry(rows[j], opts, tty)?
+                write_entry(rows[j], opts, tty || opts.list_tty)?
             }
         }
         "list-dbs" => {

@@ -11,6 +11,9 @@ with tempfile.TemporaryDirectory(prefix="clot-test-") as tmp:
     root = Path(tmp) / "data"
     env = {**os.environ, "CLOT_STORE": str(root)}
 
+    env["XDG_CONFIG_HOME"] = str(Path(tmp) / "config")
+    env.pop("CLOT_REMOTE", None)
+
     def run(*args, data=None, status=0):
         p = subprocess.run([binary, *args], input=data, capture_output=True,
                            env=env, timeout=30)
@@ -83,4 +86,49 @@ with tempfile.TemporaryDirectory(prefix="clot-test-") as tmp:
     assert p1.wait(timeout=30) == p2.wait(timeout=30) == 0
     assert run("get", "parallel-a") == b"1"
     assert run("get", "parallel-b") == b"2"
+    # Emulate OpenSSH's remote shell using a separate store and the real CLI.
+    tools = Path(tmp) / "ssh-bin"
+    tools.mkdir()
+    (tools / "clot").symlink_to(binary)
+    ssh = tools / "ssh"
+    ssh.write_text("""#!/bin/sh
+[ "$1" = -T ] && [ "$2" = -- ] && [ "$#" = 4 ] || exit 90
+[ "$3" = alex@server ] || exit 255
+export CLOT_STORE="$TEST_SERVER" CLOT_REMOTE=unreachable
+exec /bin/sh -c "$4"
+""")
+    ssh.chmod(0o755)
+    env.update(PATH=str(tools) + ":" + env["PATH"], TEST_SERVER=str(Path(tmp) / "server"))
+    run("remote", "add", "vps", "ssh://alex@server")
+    run("remote", "add", "offline", "ssh://offline")
+    run("remote", "add", "bad", "ssh://-obad", status=2)
+    run("remote", "add", "../bad", "ssh://server", status=2)
+    run("remote", "add", "vps", "ssh://other", status=2)
+    run("remote", "use", "vps")
+    assert b"* vps ssh://alex@server" in run("remote", "list")
+    run("get", "kitty", status=1)
+    assert run("--local", "get", "kitty") == b"purr"
+    raw = bytes(range(256)) * 1024
+    key = "-it's $(echo hello); * 猫@work"
+    run("set", "--", key, data=raw)
+    assert run("get", "--", key) == raw
+    assert run("list", "@work", "-v") == raw + b"\n"
+    run("rm", "--", key)
+    run("set", "a@work", "it's a $value")
+    run("set", "b@work", data=b"")
+    assert run("ls", "@work", "-r", "-d", "'") == b"b'\na'it's a $value\n"
+    assert run("list-dbs") == b"@default\n@work\n"
+    run("delete-db", "@work", data=b"n\n")
+    assert run("ls", "@work", "-k") == b"a\nb\n"
+    run("delete-db", "@work", data=b"y\n")
+    assert run("list-dbs") == b"@default\n"
+    run("remote", "use", "local")
+    env["CLOT_REMOTE"] = "offline"
+    run("set", "kitty", "bad", status=255)
+    run("--remote", "missing", "get", "kitty", status=2)
+    run("--remote=vps", "set", "kitty", "remote")
+    assert run("--remote", "vps", "get", "kitty") == b"remote"
+    assert run("--local", "get", "kitty") == b"purr"
+    env.pop("CLOT_REMOTE")
+    assert run("get", "kitty") == b"purr"
     print("CLI smoke tests passed")

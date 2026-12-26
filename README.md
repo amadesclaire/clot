@@ -1,10 +1,37 @@
 # clot
 
-A small, independent, Blood-native implementation of the [Skate](https://github.com/charmbracelet/skate) v1 local personal key-value CLI.
+A personal key-value CLI for local files and SSH servers. Written in [Blood](https://blood-lang.org/) with a command line modeled on [Skate](https://github.com/charmbracelet/skate) v1.
 
-The application uses Blood's first-party [kv](https://github.com/anomalyco/blood/tree/v0.0.23/pkg/kv) package instead of BadgerDB. It delegates persistent storage, locking, checksummed WAL frames and ordered scans to the engine. The CLI, routing, output encoding and database management are written in Blood.
+```sh
+clot --local set greeting "hello, world"
+clot --local get greeting
+clot --local list
+```
 
-## Build
+Open [docs/index.html](docs/index.html) in a browser for the offline command reference.
+
+## Install a binary
+
+Choose the macOS arm64 (Apple Silicon) or Linux x86_64 archive. Compare its SHA-256 digest with a trusted copy of the matching entry in `SHA256SUMS`. For example, on macOS:
+
+```sh
+shasum -a 256 clot-0.1.0-macos-arm64.tar.gz
+tar -xzf clot-0.1.0-macos-arm64.tar.gz
+cd clot-0.1.0-macos-arm64
+```
+
+On Linux, use `sha256sum` and the `linux-x86_64` filename. From the extracted binary directory:
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 ./clot "$HOME/.local/bin/clot"
+export PATH="$HOME/.local/bin:$PATH"
+clot --version
+```
+
+Add the PATH line to your shell profile if needed. These builds are distributed without publisher signatures or Apple notarization. If you prefer, build from the source archive.
+
+## Build from source
 
 Install [Blood](https://blood-lang.org/) **0.0.23** and Clang 16 or newer. The compiler and `kv` dependency are pinned in `package.blood` and `package.lock`.
 
@@ -17,7 +44,11 @@ blood build -o ./clot
 python3 tests/smoke.py ./clot
 ```
 
-Install the compiled `clot` somewhere on your PATH if desired.
+Run these commands from the extracted source directory or repository root. Python 3 runs the smoke tests. Install the resulting binary with the same `install` command above.
+
+### Package a release
+
+Put the extracted Blood 0.0.23 toolchain directory first on PATH. Run `python3 scripts/package.py source` to package the source, and `python3 scripts/package.py native` on each target machine to build and test its optimized binary in a temporary directory. Collect the archives in `dist/` and run `(cd dist && shasum -a 256 clot-0.1.0-*.tar.gz > SHA256SUMS)` on macOS.
 
 ## Examples
 
@@ -42,6 +73,30 @@ Install the compiled `clot` somewhere on your PATH if desired.
 `get -c` additionally copies the value to the system clipboard using an available platform helper:
 `pbcopy` (macOS), `wl-copy` (Wayland), `xclip` or `xsel` (X11), or `clip.exe` (Windows).
 Clipboard utilities may treat binary data as text; stdout remains byte-exact when redirected.
+
+## SSH remotes
+
+Install this version of `clot` on both machines. Build for the server's OS and architecture, and put its binary on the noninteractive SSH PATH or in `~/.local/bin`. The server needs a POSIX-compatible shell with no startup messages on stdout. No separate clot daemon is required.
+
+```sh
+ssh alex@my-server 'PATH="$PATH:$HOME/.local/bin" clot --local --help'
+clot remote add vps ssh://alex@my-server
+clot --remote vps set greeting hello
+clot --remote vps get greeting
+
+clot remote use vps
+clot remote list
+clot set config@work < config.json
+clot get config@work > restored.json
+clot --local list
+clot remote use local
+```
+
+Use an OpenSSH host alias such as `ssh://my-vps` for custom ports, IPv6, or identity files. SSH handles authentication and host verification. The client stores targets and the saved default under `$XDG_CONFIG_HOME/clot` (normally `~/.config/clot`). Adding a target does not select it. `remote list` marks the saved default with an asterisk.
+
+Selection order is `--local` or `--remote NAME`, then `CLOT_REMOTE`, then the saved default, initially local. Use `CLOT_REMOTE=local` to force local mode from the environment. A failed remote command never retries locally. Use `--local --store DIR` for a specific local store. SSH commands use the server account's own local storage settings, ignoring its remote selection.
+
+Each command opens an SSH session without a pseudo-terminal. Keys and list options appear in the remote command line. Values travel over stdin and stdout. Prefer stdin for values you want to keep out of local shell history. Clipboard operations and deletion prompts run on the client. If a connection drops during a write, check the remote state before retrying.
 
 ## Storage location
 
@@ -73,17 +128,18 @@ New store and database directories use private permissions on POSIX (0700, subje
 
 ## Verification
 
-Built and executed on Linux x86-64 with Blood 0.0.23 and Clang 19.1.7.
+Tested with Blood 0.0.23 on Linux x86-64 and macOS arm64.
 
-- 10 Blood tests (parser, storage reopen/overwrite/delete, ordered scans and foreign-path rejection).
+- 11 Blood tests (parser, storage reopen/overwrite/delete, ordered scans and foreign-path rejection).
 - CLI smoke suite exercising UTF-8, 32 KiB binary stdin/stdout, empty values, cross-process persistence, namespace isolation, list flags, explicit locations, deletion confirmation, path traversal/symlinks, clipboard adapter with a fake helper, and concurrent writers.
 - `blood check`, `blood lint`, `blood build`.
 
-No macOS or Windows native build was tested here. The desktop clipboard is mocked, not tested against a real GUI clipboard. Full crash fault-injection, benchmarking and the original Skate's data migration are outside this first release.
+The SSH smoke tests run a second CLI via a simulated SSH command and a separate store. Windows is untested. The desktop clipboard is mocked, not tested against a real GUI clipboard. Full crash fault-injection, benchmarking and the original Skate's data migration are outside this first release.
 
 ## Layout
 
 - `cli.blood` — parsing and command options
+- `remote.blood`, `ssh.blood` — remote configuration and OpenSSH transport
 - `store.blood` — database path management and KV operations
 - `main.blood` — CLI dispatch and byte-safe output
 - `clipboard.blood` — optional platform clipboard adapters

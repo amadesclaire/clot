@@ -48,3 +48,10 @@ test "delimiter escapes" {
     assert decode_delimiter("\\\\")? == "\\"
     assert (try { let _ = decode_delimiter("\\q")?; false } catch { Usage { .. } => true })
 }
+
+test "remote overrides respect literal arguments" {
+    let p = parse(["--remote=vps", "set", "--", "--local", "--remote"])?
+    assert p.remote == "vps" && !p.local
+    assert p.args[0] == "--local" && p.args[1] == "--remote"
+    assert (try { let _ = parse(["--remote", "vps", "--local", "list"])?; false } catch { Usage { .. } => true })
+}
