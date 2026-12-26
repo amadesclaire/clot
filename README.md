@@ -8,7 +8,7 @@ clot --local get greeting
 clot --local list
 ```
 
-Open [docs/index.html](docs/index.html) in a browser for the offline command reference.
+Jump to [8 ways to use clot](#8-ways-to-use-clot) or open [docs/index.html](docs/index.html) in a browser for the offline command reference.
 
 ## Install a binary
 
@@ -50,7 +50,77 @@ Run these commands from the extracted source directory or repository root. Pytho
 
 Put the extracted Blood 0.0.23 toolchain directory first on PATH. Run `python3 scripts/package.py source` to package the source, and `python3 scripts/package.py native` on each target machine to build and test its optimized binary in a temporary directory. Collect the archives in `dist/` and run `(cd dist && shasum -a 256 clot-0.1.0-*.tar.gz > SHA256SUMS)` on macOS.
 
-## Examples
+## 8 ways to use clot
+
+These examples use the selected store. Check it with `clot remote list` before writing. Use sample data and keep secrets elsewhere, since values are stored unencrypted.
+
+### 1. Cross-machine clipboard
+
+Select the same [SSH remote](#ssh-remotes) on both machines. Run the first command on one machine and the second on the other to copy the text to its clipboard.
+
+```sh
+clot set clip < notes.txt
+clot get clip -c
+```
+
+### 2. Shell snippets
+
+Save a command and copy it back for review before running it.
+
+```sh
+clot set ports@cmd "lsof -i"
+clot get ports@cmd -c
+```
+
+### 3. Project configuration
+
+```sh
+clot set env@config staging
+clot get env@config
+```
+
+### 4. AI agent memory
+
+Save a snapshot of your project instructions to retrieve in a later session.
+
+```sh
+clot set rules@ai < AGENTS.md
+clot get rules@ai
+```
+
+### 5. Reusable prompts
+
+```sh
+clot set audit@ai < audit.md
+clot get audit@ai -c
+```
+
+### 6. Automation state
+
+Record the timestamp after a successful backup.
+
+```sh
+clot set backup@log "$(date)"
+clot get backup@log
+```
+
+### 7. Binary files
+
+```sh
+clot set logo < logo.png
+clot get logo > copy.png
+```
+
+### 8. Bookmarks
+
+Open a saved URL with `open` on macOS or `xdg-open` on Linux.
+
+```sh
+clot set docs https://blood-lang.org
+open "$(clot get docs)"
+```
+
+## More CLI examples
 
 ```sh
 ./clot set greeting "hello, world"
